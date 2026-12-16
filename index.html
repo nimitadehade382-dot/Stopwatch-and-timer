@@ -66,10 +66,11 @@
   .btn-pdf:hover { background: #7d3c98; }
   .btn-clear { background: #95a5a6; color: #fff; }
   .btn-clear:hover { background: #7f8c8d; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .laps {
     list-style: none;
-    max-height: 150px;
+    max-height: 140px;
     overflow-y: auto;
     text-align: left;
     margin-top: 8px;
@@ -85,7 +86,53 @@
     color: #333;
   }
 
-  /* ---------- History card ---------- */
+  /* Timer inputs */
+  .timer-inputs {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .timer-inputs div { display: flex; flex-direction: column; align-items: center; }
+  .timer-inputs label {
+    font-size: 0.75rem;
+    color: #888;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .timer-inputs input {
+    width: 64px;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1e3c72;
+  }
+  .timer-inputs input:focus { outline: none; border-color: #667eea; }
+
+  .progress {
+    height: 8px;
+    background: #e6e9ff;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .progress-bar {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #667eea, #764ba2);
+    transition: width 0.25s linear;
+  }
+
+  .finished .display { color: #e74c3c; animation: pulse 0.8s infinite; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* History card */
   .history-card { width: 420px; text-align: left; }
   .history-card h2 { text-align: center; }
   .history-header {
@@ -101,7 +148,7 @@
 
   .history-list {
     list-style: none;
-    max-height: 420px;
+    max-height: 520px;
     overflow-y: auto;
   }
   .history-list li {
@@ -120,11 +167,21 @@
     font-weight: 600;
     color: #1e3c72;
     margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
-  .history-list .meta {
-    font-size: 0.75rem;
-    color: #888;
+  .history-list .badge {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    text-transform: uppercase;
   }
+  .badge-stopwatch { background: #e6e9ff; color: #667eea; }
+  .badge-timer     { background: #fef3e2; color: #e67e22; }
+
+  .history-list .meta { font-size: 0.75rem; color: #888; }
   .history-list .time {
     font-weight: 700;
     color: #667eea;
@@ -149,7 +206,7 @@
     padding: 20px 0;
   }
 
-  /* Modal for naming the session */
+  /* Modal */
   .modal-overlay {
     position: fixed;
     inset: 0;
@@ -199,6 +256,24 @@
     <ul class="laps" id="swLaps"></ul>
   </div>
 
+  <!-- ================= TIMER ================= -->
+  <div class="card" id="timerCard">
+    <h2>⏳ Timer</h2>
+    <div class="timer-inputs" id="timerInputs">
+      <div><label>Hours</label>  <input type="number" id="inHours"   min="0" max="99" value="0" /></div>
+      <div><label>Minutes</label><input type="number" id="inMinutes" min="0" max="59" value="1" /></div>
+      <div><label>Seconds</label><input type="number" id="inSeconds" min="0" max="59" value="0" /></div>
+    </div>
+    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="display" id="tmDisplay">00:01:00</div>
+    <div class="btn-row">
+      <button class="btn btn-start" id="tmStart">Start</button>
+      <button class="btn btn-pause" id="tmPause">Pause</button>
+      <button class="btn btn-reset" id="tmReset">Reset</button>
+    </div>
+    <button class="btn btn-save" id="tmSave" style="width:100%">💾 Save session</button>
+  </div>
+
   <!-- ================= HISTORY ================= -->
   <div class="card history-card">
     <h2>📋 Session History</h2>
@@ -215,7 +290,7 @@
   <!-- ================= SAVE MODAL ================= -->
   <div class="modal-overlay" id="modal">
     <div class="modal">
-      <h3>Name this session</h3>
+      <h3 id="modalTitle">Name this session</h3>
       <input type="text" id="sessionName" placeholder="e.g. Study session" />
       <div class="btn-row">
         <button class="btn btn-reset" id="modalCancel">Cancel</button>
@@ -224,7 +299,6 @@
     </div>
   </div>
 
-<!-- jsPDF from CDN (no install needed) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
@@ -241,11 +315,7 @@
   const swSave  = document.getElementById("swSave");
   const swLaps  = document.getElementById("swLaps");
 
-  let swRunning = false;
-  let swStartTime = 0;
-  let swElapsed = 0;
-  let swTimerId = null;
-  let lastLapElapsed = 0;
+  let swRunning = false, swStartTime = 0, swElapsed = 0, swTimerId = null, lastLapElapsed = 0;
 
   function formatSW(ms) {
     const centi = Math.floor((ms % 1000) / 10);
@@ -302,7 +372,123 @@
   });
 
   /* ==================================================
-     HISTORY STORAGE
+     TIMER
+  ================================================== */
+  const inHours   = document.getElementById("inHours");
+  const inMinutes = document.getElementById("inMinutes");
+  const inSeconds = document.getElementById("inSeconds");
+  const tmDisplay = document.getElementById("tmDisplay");
+  const tmStart   = document.getElementById("tmStart");
+  const tmPause   = document.getElementById("tmPause");
+  const tmReset   = document.getElementById("tmReset");
+  const tmSave    = document.getElementById("tmSave");
+  const progressBar = document.getElementById("progressBar");
+  const timerCard = document.getElementById("timerCard");
+  const timerInputs = document.getElementById("timerInputs");
+
+  let tmRunning = false, tmEndTime = 0, tmRemaining = 0, tmTotal = 0, tmTimerId = null;
+
+  function getInputMs() {
+    const h = parseInt(inHours.value)   || 0;
+    const m = parseInt(inMinutes.value) || 0;
+    const s = parseInt(inSeconds.value) || 0;
+    return ((h * 3600) + (m * 60) + s) * 1000;
+  }
+  function formatTimer(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const sec = totalSec % 60;
+    const min = Math.floor(totalSec / 60) % 60;
+    const hr  = Math.floor(totalSec / 3600);
+    return `${pad(hr)}:${pad(min)}:${pad(sec)}`;
+  }
+  function updateProgress() {
+    if (tmTotal === 0) { progressBar.style.width = "100%"; return; }
+    const pct = Math.max(0, Math.min(100, (tmRemaining / tmTotal) * 100));
+    progressBar.style.width = pct + "%";
+  }
+  function renderTimer() {
+    tmDisplay.textContent = formatTimer(tmRemaining);
+    updateProgress();
+  }
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      let count = 0;
+      const beepOnce = () => {
+        if (count >= 3) return;
+        count++;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.4);
+        setTimeout(beepOnce, 600);
+      };
+      beepOnce();
+    } catch (e) {}
+  }
+  function finishTimer() {
+    tmRunning = false;
+    clearInterval(tmTimerId);
+    tmRemaining = 0;
+    renderTimer();
+    timerCard.classList.add("finished");
+    beep();
+  }
+
+  tmStart.addEventListener("click", () => {
+    if (tmRunning) return;
+    timerCard.classList.remove("finished");
+    if (tmRemaining === 0) {
+      tmTotal = getInputMs();
+      if (tmTotal === 0) { alert("Set a time greater than zero."); return; }
+      tmRemaining = tmTotal;
+      timerInputs.style.display = "none";
+    } else if (tmTotal === 0) return;
+
+    tmRunning = true;
+    tmEndTime = Date.now() + tmRemaining;
+    tmTimerId = setInterval(() => {
+      tmRemaining = tmEndTime - Date.now();
+      if (tmRemaining <= 0) finishTimer();
+      else renderTimer();
+    }, 100);
+    renderTimer();
+  });
+
+  tmPause.addEventListener("click", () => {
+    if (!tmRunning) return;
+    tmRunning = false;
+    clearInterval(tmTimerId);
+    tmRemaining = tmEndTime - Date.now();
+    renderTimer();
+  });
+
+  tmReset.addEventListener("click", () => {
+    tmRunning = false;
+    clearInterval(tmTimerId);
+    timerCard.classList.remove("finished");
+    tmTotal = 0;
+    tmRemaining = 0;
+    timerInputs.style.display = "flex";
+    tmDisplay.textContent = formatTimer(getInputMs());
+    progressBar.style.width = "100%";
+  });
+
+  [inHours, inMinutes, inSeconds].forEach((el) => {
+    el.addEventListener("input", () => {
+      if (!tmRunning && tmTotal === 0) {
+        tmDisplay.textContent = formatTimer(getInputMs());
+      }
+    });
+  });
+
+  /* ==================================================
+     HISTORY (shared by stopwatch + timer)
   ================================================== */
   const historyList = document.getElementById("historyList");
   const historyCount = document.getElementById("historyCount");
@@ -322,16 +508,20 @@
     if (!hist.length) {
       const div = document.createElement("div");
       div.className = "empty-history";
-      div.textContent = "No sessions saved yet. Run the stopwatch and click 💾 Save session.";
+      div.textContent = "No sessions saved yet.";
       historyList.appendChild(div);
       return;
     }
 
     hist.forEach((entry, idx) => {
+      const type = entry.type || "stopwatch";
       const li = document.createElement("li");
       li.innerHTML = `
         <div class="info">
-          <div class="label">${entry.name}</div>
+          <div class="label">
+            <span class="badge badge-${type}">${type === "timer" ? "Timer" : "Stopwatch"}</span>
+            ${entry.name}
+          </div>
           <div class="meta">${entry.date}</div>
         </div>
         <div class="time">${entry.time}</div>
@@ -340,7 +530,6 @@
       historyList.appendChild(li);
     });
 
-    // Attach delete listeners
     historyList.querySelectorAll(".del").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = +btn.dataset.idx;
@@ -356,40 +545,62 @@
      SAVE SESSION MODAL
   ================================================== */
   const modal = document.getElementById("modal");
+  const modalTitle = document.getElementById("modalTitle");
   const sessionName = document.getElementById("sessionName");
   const modalSave = document.getElementById("modalSave");
   const modalCancel = document.getElementById("modalCancel");
 
-  swSave.addEventListener("click", () => {
-    if (swElapsed === 0) {
-      alert("Stopwatch is at 00:00:00 — nothing to save.");
-      return;
-    }
+  let pendingSave = null; // { type, durationString }
+
+  function openSaveModal(type, durationString) {
+    pendingSave = { type, durationString };
+    modalTitle.textContent = type === "timer" ? "Name this timer session" : "Name this stopwatch session";
     sessionName.value = "";
     modal.classList.add("show");
     sessionName.focus();
-  });
-
+  }
   modalCancel.addEventListener("click", () => {
     modal.classList.remove("show");
+    pendingSave = null;
   });
 
   function commitSave() {
+    if (!pendingSave) return;
     const name = sessionName.value.trim() || "Untitled session";
     const hist = getHistory();
     hist.unshift({
       name,
-      time: formatSWPlain(swElapsed),
+      type: pendingSave.type,
+      time: pendingSave.durationString,
       date: new Date().toLocaleString()
     });
     saveHistory(hist);
     renderHistory();
     modal.classList.remove("show");
+    pendingSave = null;
   }
-
   modalSave.addEventListener("click", commitSave);
   sessionName.addEventListener("keydown", (e) => {
     if (e.key === "Enter") commitSave();
+  });
+
+  /* ---- Stopwatch save ---- */
+  swSave.addEventListener("click", () => {
+    if (swElapsed === 0) { alert("Stopwatch is at 00:00:00 — nothing to save."); return; }
+    openSaveModal("stopwatch", formatSWPlain(swElapsed));
+  });
+
+  /* ---- Timer save ---- */
+  tmSave.addEventListener("click", () => {
+    // Save elapsed = total - remaining (if started), else 0
+    let elapsedMs = 0;
+    if (tmTotal > 0) {
+      elapsedMs = tmRunning
+        ? tmTotal - (tmEndTime - Date.now())
+        : tmTotal - tmRemaining;
+    }
+    if (elapsedMs <= 0) { alert("Timer hasn't run yet — nothing to save."); return; }
+    openSaveModal("timer", formatTimer(elapsedMs));
   });
 
   /* ==================================================
@@ -404,84 +615,77 @@
   });
 
   /* ==================================================
-     PDF EXPORT  (jsPDF)
+     PDF EXPORT
   ================================================== */
   document.getElementById("downloadPdf").addEventListener("click", () => {
     const hist = getHistory();
-    if (!hist.length) {
-      alert("No sessions to export. Save a session first.");
-      return;
-    }
+    if (!hist.length) { alert("No sessions to export."); return; }
 
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
 
-    // Title
     doc.setFontSize(20);
     doc.setTextColor(30, 60, 114);
-    doc.text("Stopwatch Session History", 20, 22);
+    doc.text("Stopwatch & Timer — Session History", 20, 22);
 
     doc.setFontSize(10);
     doc.setTextColor(120, 120, 120);
     doc.text(`Generated: ${new Date().toLocaleString()}`, 20, 30);
 
-    // Divider line
     doc.setDrawColor(102, 126, 234);
     doc.setLineWidth(0.6);
     doc.line(20, 34, 190, 34);
 
-    // Column headers
     let y = 44;
-    doc.setFontSize(11);
+    doc.setFontSize(10);
     doc.setTextColor(30, 60, 114);
     doc.setFont(undefined, "bold");
     doc.text("#", 20, y);
-    doc.text("Session", 30, y);
-    doc.text("Duration", 120, y);
-    doc.text("Date", 150, y);
+    doc.text("Type", 28, y);
+    doc.text("Session", 60, y);
+    doc.text("Duration", 125, y);
+    doc.text("Date", 152, y);
     doc.setFont(undefined, "normal");
-
     y += 6;
 
     hist.forEach((entry, i) => {
-      // New page if needed
-      if (y > 275) {
-        doc.addPage();
-        y = 20;
-      }
-      doc.setFontSize(10);
+      if (y > 275) { doc.addPage(); y = 20; }
+      const type = entry.type === "timer" ? "Timer" : "Stopwatch";
+      doc.setFontSize(9);
       doc.setTextColor(60, 60, 60);
-
       doc.text(String(i + 1), 20, y);
-      doc.text(entry.name.substring(0, 40), 30, y);
+      doc.setTextColor(entry.type === "timer" ? 230 : 102,
+                       entry.type === "timer" ? 126 : 126,
+                       entry.type === "timer" ? 34  : 234);
+      doc.text(type, 28, y);
+      doc.setTextColor(60, 60, 60);
+      doc.text(entry.name.substring(0, 32), 60, y);
       doc.setTextColor(102, 126, 234);
-      doc.text(entry.time, 120, y);
+      doc.text(entry.time, 125, y);
       doc.setTextColor(90, 90, 90);
-      doc.setFontSize(8);
-      doc.text(entry.date, 150, y);
+      doc.setFontSize(7);
+      doc.text(entry.date, 152, y);
 
-      // row divider
       doc.setDrawColor(230, 230, 230);
       doc.setLineWidth(0.2);
       doc.line(20, y + 3, 190, y + 3);
-
       y += 9;
     });
 
-    // Footer summary
     if (y > 260) { doc.addPage(); y = 20; }
     doc.setFontSize(10);
     doc.setTextColor(30, 60, 114);
     doc.setFont(undefined, "bold");
     doc.text(`Total sessions: ${hist.length}`, 20, y + 6);
 
-    doc.save("stopwatch-history.pdf");
+    doc.save("stopwatch-timer-history.pdf");
   });
 
   /* ==================================================
      INIT
   ================================================== */
   swDisplay.innerHTML = formatSW(0);
+  tmDisplay.textContent = formatTimer(getInputMs());
   renderHistory();
 </script>
 </body>
