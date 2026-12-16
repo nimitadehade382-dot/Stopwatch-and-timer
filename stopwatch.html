@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Stopwatch & Timer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: linear-gradient(135deg, #1e3c72, #2a5298);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+    padding: 24px;
+    width: 360px;
+    text-align: center;
+  }
+  .card h2 {
+    color: #1e3c72;
+    margin-bottom: 16px;
+    font-size: 1.3rem;
+  }
+  .display {
+    font-size: 2.6rem;
+    font-weight: 700;
+    color: #1e3c72;
+    font-variant-numeric: tabular-nums;
+    margin: 12px 0 20px;
+    letter-spacing: 1px;
+  }
+  .display .ms { font-size: 1.4rem; color: #667eea; }
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.2s;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-start { background: #2ecc71; color: #fff; }
+  .btn-start:hover { background: #27ae60; }
+  .btn-pause { background: #f39c12; color: #fff; }
+  .btn-pause:hover { background: #e67e22; }
+  .btn-reset { background: #e74c3c; color: #fff; }
+  .btn-reset:hover { background: #c0392b; }
+  .btn-lap   { background: #3498db; color: #fff; }
+  .btn-lap:hover { background: #2980b9; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Laps */
+  .laps {
+    list-style: none;
+    max-height: 160px;
+    overflow-y: auto;
+    text-align: left;
+    margin-top: 8px;
+  }
+  .laps li {
+    background: #f5f6fa;
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    font-size: 0.85rem;
+    display: flex;
+    justify-content: space-between;
+    color: #333;
+  }
+
+  /* Timer inputs */
+  .timer-inputs {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .timer-inputs div { display: flex; flex-direction: column; align-items: center; }
+  .timer-inputs label {
+    font-size: 0.75rem;
+    color: #888;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .timer-inputs input {
+    width: 64px;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #1e3c72;
+  }
+  .timer-inputs input:focus {
+    outline: none;
+    border-color: #667eea;
+  }
+
+  /* Progress bar */
+  .progress {
+    height: 8px;
+    background: #e6e9ff;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .progress-bar {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #667eea, #764ba2);
+    transition: width 0.25s linear;
+  }
+
+  /* Finished state */
+  .finished .display { color: #e74c3c; animation: pulse 0.8s infinite; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ================= STOPWATCH ================= -->
+  <div class="card" id="stopwatchCard">
+    <h2>⏱️ Stopwatch</h2>
+    <div class="display" id="swDisplay">
+      00:00:00<span class="ms">.00</span>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-start" id="swStart">Start</button>
+      <button class="btn btn-pause" id="swPause">Pause</button>
+      <button class="btn btn-reset" id="swReset">Reset</button>
+      <button class="btn btn-lap"   id="swLap">Lap</button>
+    </div>
+    <ul class="laps" id="swLaps"></ul>
+  </div>
+
+  <!-- ================= TIMER ================= -->
+  <div class="card" id="timerCard">
+    <h2>⏳ Timer</h2>
+
+    <div class="timer-inputs" id="timerInputs">
+      <div>
+        <label>Hours</label>
+        <input type="number" id="inHours" min="0" max="99" value="0" />
+      </div>
+      <div>
+        <label>Minutes</label>
+        <input type="number" id="inMinutes" min="0" max="59" value="1" />
+      </div>
+      <div>
+        <label>Seconds</label>
+        <input type="number" id="inSeconds" min="0" max="59" value="0" />
+      </div>
+    </div>
+
+    <div class="progress">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="display" id="tmDisplay">00:01:00</div>
+
+    <div class="btn-row">
+      <button class="btn btn-start" id="tmStart">Start</button>
+      <button class="btn btn-pause" id="tmPause">Pause</button>
+      <button class="btn btn-reset" id="tmReset">Reset</button>
+    </div>
+  </div>
+
+<script>
+  const pad = (n) => String(n).padStart(2, "0");
+
+  /* ==================================================
+     STOPWATCH
+  ================================================== */
+  const swDisplay = document.getElementById("swDisplay");
+  const swStart = document.getElementById("swStart");
+  const swPause = document.getElementById("swPause");
+  const swReset = document.getElementById("swReset");
+  const swLap   = document.getElementById("swLap");
+  const swLaps  = document.getElementById("swLaps");
+
+  let swRunning = false;
+  let swStartTime = 0;
+  let swElapsed = 0;
+  let swTimerId = null;
+  let lastLapElapsed = 0;
+
+  function formatSW(ms) {
+    const centi = Math.floor((ms % 1000) / 10);
+    const totalSec = Math.floor(ms / 1000);
+    const sec = totalSec % 60;
+    const min = Math.floor(totalSec / 60) % 60;
+    const hr  = Math.floor(totalSec / 3600);
+    return `${pad(hr)}:${pad(min)}:${pad(sec)}<span class="ms">.${pad(centi)}</span>`;
+  }
+  function formatSWPlain(ms) {
+    const centi = Math.floor((ms % 1000) / 10);
+    const totalSec = Math.floor(ms / 1000);
+    const sec = totalSec % 60;
+    const min = Math.floor(totalSec / 60) % 60;
+    const hr  = Math.floor(totalSec / 3600);
+    return `${pad(hr)}:${pad(min)}:${pad(sec)}.${pad(centi)}`;
+  }
+
+  swStart.addEventListener("click", () => {
+    if (swRunning) return;
+    swRunning = true;
+    swStartTime = Date.now() - swElapsed;
+    swTimerId = setInterval(() => {
+      swElapsed = Date.now() - swStartTime;
+      swDisplay.innerHTML = formatSW(swElapsed);
+    }, 10);
+  });
+
+  swPause.addEventListener("click", () => {
+    if (!swRunning) return;
+    swRunning = false;
+    clearInterval(swTimerId);
+    swElapsed = Date.now() - swStartTime;
+    swDisplay.innerHTML = formatSW(swElapsed);
+  });
+
+  swReset.addEventListener("click", () => {
+    swRunning = false;
+    clearInterval(swTimerId);
+    swElapsed = 0;
+    lastLapElapsed = 0;
+    swDisplay.innerHTML = formatSW(0);
+    swLaps.innerHTML = "";
+  });
+
+  swLap.addEventListener("click", () => {
+    if (swElapsed === 0) return;
+    const lapSplit = swElapsed - lastLapElapsed;
+    lastLapElapsed = swElapsed;
+    const li = document.createElement("li");
+    li.innerHTML = `<span>Lap ${swLaps.children.length + 1}</span>
+                    <span>+${formatSWPlain(lapSplit)}</span>`;
+    swLaps.prepend(li);
+  });
+
+  /* ==================================================
+     TIMER (countdown)
+  ================================================== */
+  const inHours   = document.getElementById("inHours");
+  const inMinutes = document.getElementById("inMinutes");
+  const inSeconds = document.getElementById("inSeconds");
+  const tmDisplay = document.getElementById("tmDisplay");
+  const tmStart   = document.getElementById("tmStart");
+  const tmPause   = document.getElementById("tmPause");
+  const tmReset   = document.getElementById("tmReset");
+  const progressBar = document.getElementById("progressBar");
+  const timerCard = document.getElementById("timerCard");
+  const timerInputs = document.getElementById("timerInputs");
+
+  let tmRunning = false;
+  let tmEndTime = 0;
+  let tmRemaining = 0;
+  let tmTotal = 0;
+  let tmTimerId = null;
+
+  function getInputMs() {
+    const h = parseInt(inHours.value)   || 0;
+    const m = parseInt(inMinutes.value) || 0;
+    const s = parseInt(inSeconds.value) || 0;
+    return ((h * 3600) + (m * 60) + s) * 1000;
+  }
+
+  function formatTimer(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const sec = totalSec % 60;
+    const min = Math.floor(totalSec / 60) % 60;
+    const hr  = Math.floor(totalSec / 3600);
+    return `${pad(hr)}:${pad(min)}:${pad(sec)}`;
+  }
+
+  function updateProgress() {
+    if (tmTotal === 0) {
+      progressBar.style.width = "100%";
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, (tmRemaining / tmTotal) * 100));
+    progressBar.style.width = pct + "%";
+  }
+
+  function renderTimer() {
+    tmDisplay.textContent = formatTimer(tmRemaining);
+    updateProgress();
+  }
+
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      let count = 0;
+      const beepOnce = () => {
+        if (count >= 3) return;
+        count++;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        gain.gain.setValueAtTime(0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.4);
+        setTimeout(beepOnce, 600);
+      };
+      beepOnce();
+    } catch (e) { /* ignore */ }
+  }
+
+  function finishTimer() {
+    tmRunning = false;
+    clearInterval(tmTimerId);
+    tmRemaining = 0;
+    renderTimer();
+    timerCard.classList.add("finished");
+    beep();
+  }
+
+  tmStart.addEventListener("click", () => {
+    if (tmRunning) return;
+    timerCard.classList.remove("finished");
+
+    // If fresh start, initialize from inputs
+    if (tmRemaining === 0) {
+      tmTotal = getInputMs();
+      if (tmTotal === 0) {
+        alert("Set a time greater than zero.");
+        return;
+      }
+      tmRemaining = tmTotal;
+      timerInputs.style.display = "none";
+    } else if (tmTotal === 0) {
+      return;
+    }
+
+    tmRunning = true;
+    tmEndTime = Date.now() + tmRemaining;
+    tmTimerId = setInterval(() => {
+      tmRemaining = tmEndTime - Date.now();
+      if (tmRemaining <= 0) {
+        finishTimer();
+      } else {
+        renderTimer();
+      }
+    }, 100);
+    renderTimer();
+  });
+
+  tmPause.addEventListener("click", () => {
+    if (!tmRunning) return;
+    tmRunning = false;
+    clearInterval(tmTimerId);
+    tmRemaining = tmEndTime - Date.now();
+    renderTimer();
+  });
+
+  tmReset.addEventListener("click", () => {
+    tmRunning = false;
+    clearInterval(tmTimerId);
+    timerCard.classList.remove("finished");
+    tmTotal = 0;
+    tmRemaining = 0;
+    timerInputs.style.display = "flex";
+    tmDisplay.textContent = formatTimer(getInputMs());
+    progressBar.style.width = "100%";
+  });
+
+  // Live preview when user edits inputs
+  [inHours, inMinutes, inSeconds].forEach((el) => {
+    el.addEventListener("input", () => {
+      if (!tmRunning && tmTotal === 0) {
+        tmDisplay.textContent = formatTimer(getInputMs());
+      }
+    });
+  });
+
+  // Initial timer display
+  tmDisplay.textContent = formatTimer(getInputMs());
+</script>
+</body>
+</html>
